@@ -52,7 +52,6 @@ impl FpsReader {
         let _ = fs::remove_file(&self.csv_path);
         match Command::new(presentmon)
             .args([
-                "--captureall",
                 "--no_console_stats",
                 "--output_file",
                 self.csv_path.to_string_lossy().as_ref(),
