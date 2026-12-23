@@ -98,8 +98,9 @@ impl FpsReader {
             return;
         };
 
+        let rows: Vec<_> = reader.records().flatten().collect();
         let mut frame_times = Vec::new();
-        for row in reader.records().flatten().rev().take(120) {
+        for row in rows.into_iter().rev().take(120) {
             if let Some(value) = row.get(index).and_then(|s| s.parse::<f64>().ok()) {
                 if value.is_finite() && value > 0.0 && value < 1000.0 {
                     frame_times.push(value);
