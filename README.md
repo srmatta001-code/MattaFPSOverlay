@@ -16,7 +16,7 @@ O usuário instala apenas o **MattaFPS-Setup-x64.exe**. Não precisa baixar ou c
 - Janela sem bordas, transparente e configurada como sempre no topo.
 - Menu na bandeja: Mostrar overlay, Ocultar overlay e Fechar MattaFPS.
 - ESC oculta o overlay.
-- A leitura de FPS não é simulada: o app inicia o PresentMon e lê o frametime do processo configurado em `src/main.rs` (League of Legends.exe).
+- A leitura de FPS não é simulada: o app usa o PresentMon em modo de captura de todos os processos e seleciona o processo que está apresentando frames mais recentemente. O botão `↻` no overlay baixa a versão publicada mais recente e executa a atualização sobre a instalação existente, sem exigir desinstalação.
 
 ## Compilação
 
@@ -35,4 +35,5 @@ SHA-256 esperado:
 - Jogos em tela cheia exclusiva podem impedir que overlays externos apareçam. Use janela sem bordas quando necessário.
 - A captura depende do suporte do PresentMon/ETW no Windows e do formato CSV emitido pela versão instalada.
 - O instalador é x64.
-- O projeto ainda precisa de testes reais em jogos e em diferentes modos de exibição.
+- A seleção automática do processo e a atualização integrada precisam ser validadas em testes reais no Windows com jogos diferentes.
+- O botão de atualização depende de uma versão publicada na seção Releases do GitHub. Builds de teste do Actions não são usadas como atualização automática.
