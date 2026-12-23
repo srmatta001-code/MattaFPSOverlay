@@ -37,3 +37,8 @@ SHA-256 esperado:
 - O instalador é x64.
 - A seleção automática do processo e a atualização integrada precisam ser validadas em testes reais no Windows com jogos diferentes.
 - O botão de atualização depende de uma versão publicada na seção Releases do GitHub. Builds de teste do Actions não são usadas como atualização automática.
+
+
+## Release 0.2.0
+
+Primeira versão com captura automática de processos e atualização integrada.
