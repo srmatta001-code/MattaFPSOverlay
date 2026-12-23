@@ -236,7 +236,7 @@ impl eframe::App for MattaOverlay {
                         ui.label(egui::RichText::new(
                             self.reader.fps.map(|v| format!("{v} FPS")).unwrap_or_else(|| "-- FPS".into())
                         ).color(egui::Color32::WHITE).size(23.0).strong());
-                        if ui.button("↻").on_hover_text("Atualizar MattaFPS sem desinstalar").clicked() {
+                        if ui.button("Atualizar").on_hover_text("Instalar a versão mais recente sem desinstalar").clicked() {
                             request_update = true;
                         }
                     });
@@ -278,7 +278,7 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("MattaFPS")
-            .with_inner_size([190.0, 62.0])
+            .with_inner_size([250.0, 62.0])
             .with_position([18.0, 18.0])
             .with_decorations(false)
             .with_transparent(true)
