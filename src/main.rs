@@ -12,25 +12,24 @@ use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
 };
 
-const TARGET_PROCESS: &str = "League of Legends.exe";
-
 struct FpsReader {
     child: Option<Child>,
     csv_path: PathBuf,
     last_read: Instant,
     fps: Option<u32>,
+    game: String,
     status: String,
 }
 
 impl FpsReader {
     fn new() -> Self {
-        let csv_path = std::env::temp_dir().join("mattafps_presentmon.csv");
         Self {
+            csv_path: std::env::temp_dir().join("mattafps_presentmon.csv"),
             child: None,
-            csv_path,
             last_read: Instant::now() - Duration::from_secs(5),
             fps: None,
-            status: "Aguardando PresentMon".into(),
+            game: String::new(),
+            status: "Aguardando jogos".into(),
         }
     }
 
@@ -46,25 +45,24 @@ impl FpsReader {
         let presentmon = exe_dir.join("PresentMon.exe");
 
         if !presentmon.exists() {
-            self.status = "Coloque PresentMon.exe na pasta do MattaFPS".into();
+            self.status = "PresentMon.exe não encontrado".into();
             return;
         }
 
         let _ = fs::remove_file(&self.csv_path);
         match Command::new(presentmon)
             .args([
-                "--process_name",
-                TARGET_PROCESS,
                 "--output_file",
                 self.csv_path.to_string_lossy().as_ref(),
                 "--timed",
                 "86400",
+                "--v1_metrics",
             ])
             .spawn()
         {
             Ok(child) => {
                 self.child = Some(child);
-                self.status = format!("Monitorando {TARGET_PROCESS}");
+                self.status = "Detectando jogos automaticamente".into();
             }
             Err(e) => self.status = format!("Falha ao iniciar PresentMon: {e}"),
         }
@@ -90,20 +88,56 @@ impl FpsReader {
             Ok(h) => h.clone(),
             Err(_) => return,
         };
-        let Some(index) = headers.iter().position(|h| {
-            h.eq_ignore_ascii_case("MsBetweenPresents")
-                || h.eq_ignore_ascii_case("MsBetweenDisplayChange")
-        }) else {
-            self.status = "CSV do PresentMon sem coluna de frametime reconhecida".into();
+        let find_col = |names: &[&str]| {
+            headers.iter().position(|h| names.iter().any(|n| h.eq_ignore_ascii_case(n)))
+        };
+        let Some(frametime_col) = find_col(&["MsBetweenPresents", "MsBetweenDisplayChange"]) else {
+            self.status = "Aguardando dados do PresentMon".into();
+            return;
+        };
+        let pid_col = find_col(&["ProcessID", "ProcessId"]);
+        let app_col = find_col(&["Application", "ProcessName"]);
+        let time_col = find_col(&["CPUStartTime", "CPUStartQPC", "CPUStartQPCTime"]);
+
+        let rows: Vec<_> = reader.records().flatten().collect();
+        if rows.is_empty() {
+            self.fps = None;
+            self.status = "Abra um jogo para medir o FPS".into();
+            return;
+        }
+
+        // Select the process that most recently presented a frame, then calculate
+        // its FPS only. This avoids mixing frames from unrelated background apps.
+        let mut latest: Option<(String, String, f64)> = None;
+        for row in &rows {
+            let pid = pid_col.and_then(|i| row.get(i)).unwrap_or("").to_owned();
+            let app = app_col.and_then(|i| row.get(i)).unwrap_or("Jogo").to_owned();
+            let time = time_col
+                .and_then(|i| row.get(i))
+                .and_then(|v| v.parse::<f64>().ok())
+                .unwrap_or(0.0);
+            if !pid.is_empty() && latest.as_ref().is_none_or(|(_, _, t)| time >= *t) {
+                latest = Some((pid, app, time));
+            }
+        }
+
+        let Some((active_pid, active_app, _)) = latest else {
+            self.fps = None;
+            self.status = "Nenhum processo de jogo detectado".into();
             return;
         };
 
-        let rows: Vec<_> = reader.records().flatten().collect();
-        let mut frame_times = Vec::new();
-        for row in rows.into_iter().rev().take(120) {
-            if let Some(value) = row.get(index).and_then(|s| s.parse::<f64>().ok()) {
+        let mut frame_times = Vec::with_capacity(120);
+        for row in rows.iter().rev() {
+            if pid_col.and_then(|i| row.get(i)) != Some(active_pid.as_str()) {
+                continue;
+            }
+            if let Some(value) = row.get(frametime_col).and_then(|s| s.parse::<f64>().ok()) {
                 if value.is_finite() && value > 0.0 && value < 1000.0 {
                     frame_times.push(value);
+                    if frame_times.len() == 120 {
+                        break;
+                    }
                 }
             }
         }
@@ -111,7 +145,11 @@ impl FpsReader {
         if !frame_times.is_empty() {
             let avg = frame_times.iter().sum::<f64>() / frame_times.len() as f64;
             self.fps = Some((1000.0 / avg).round() as u32);
-            self.status = format!("Monitorando {TARGET_PROCESS}");
+            self.game = active_app;
+            self.status = format!("Monitorando {}", self.game);
+        } else {
+            self.fps = None;
+            self.status = "Aguardando frames do jogo".into();
         }
     }
 
@@ -174,9 +212,7 @@ impl eframe::App for MattaOverlay {
                             self.reader.fps.map(|v| format!("{v} FPS")).unwrap_or_else(|| "-- FPS".into())
                         ).color(egui::Color32::WHITE).size(23.0).strong());
                     });
-                    if self.reader.fps.is_none() {
-                        ui.label(egui::RichText::new(&self.reader.status).color(egui::Color32::LIGHT_GRAY).size(10.0));
-                    }
+                    ui.label(egui::RichText::new(&self.reader.status).color(egui::Color32::LIGHT_GRAY).size(10.0));
                 });
         }
         ctx.request_repaint_after(Duration::from_millis(250));
