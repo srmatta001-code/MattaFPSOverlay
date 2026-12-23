@@ -52,6 +52,8 @@ impl FpsReader {
         let _ = fs::remove_file(&self.csv_path);
         match Command::new(presentmon)
             .args([
+                "--captureall",
+                "--no_console_stats",
                 "--output_file",
                 self.csv_path.to_string_lossy().as_ref(),
                 "--timed",
@@ -175,6 +177,28 @@ impl MattaOverlay {
            show_id: tray_icon::menu::MenuId, quit_id: tray_icon::menu::MenuId) -> Self {
         Self { _tray: tray, hide_id, show_id, quit_id, reader: FpsReader::new(), visible: true }
     }
+
+    fn begin_update(&mut self, ctx: &egui::Context) {
+        let Ok(exe) = std::env::current_exe() else {
+            self.reader.status = "Não foi possível localizar o MattaFPS.exe".into();
+            return;
+        };
+        let exe_path = exe.to_string_lossy().replace("'", "''");
+        let script = format!(
+            "$ErrorActionPreference='Stop'; Start-Sleep -Seconds 2;              $installer=Join-Path $env:TEMP 'MattaFPS-Update.exe';              Invoke-WebRequest -Uri 'https://github.com/srmatta001-code/MattaFPSOverlay/releases/latest/download/MattaFPS-Setup-x64.exe' -OutFile $installer;              Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait;              Start-Process -FilePath '{}'",
+            exe_path
+        );
+        match Command::new("powershell.exe")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-Command", &script])
+            .spawn()
+        {
+            Ok(_) => {
+                self.reader.stop();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Err(e) => self.reader.status = format!("Falha ao iniciar atualização: {e}"),
+        }
+    }
 }
 
 impl eframe::App for MattaOverlay {
@@ -199,6 +223,7 @@ impl eframe::App for MattaOverlay {
         }
 
         self.reader.update();
+        let mut request_update = false;
         if self.visible {
             egui::CentralPanel::default()
                 .frame(egui::Frame::new()
@@ -211,9 +236,15 @@ impl eframe::App for MattaOverlay {
                         ui.label(egui::RichText::new(
                             self.reader.fps.map(|v| format!("{v} FPS")).unwrap_or_else(|| "-- FPS".into())
                         ).color(egui::Color32::WHITE).size(23.0).strong());
+                        if ui.button("↻").on_hover_text("Atualizar MattaFPS sem desinstalar").clicked() {
+                            request_update = true;
+                        }
                     });
                     ui.label(egui::RichText::new(&self.reader.status).color(egui::Color32::LIGHT_GRAY).size(10.0));
                 });
+        }
+        if request_update {
+            self.begin_update(ctx);
         }
         ctx.request_repaint_after(Duration::from_millis(250));
     }
